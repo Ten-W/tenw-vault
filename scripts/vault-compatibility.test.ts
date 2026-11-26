@@ -140,6 +140,25 @@ test('invalid bulk requests are rejected without changing vault items', async (c
   assert.equal((await f.storage.getCipherForUser(id, owner))?.deletedAt, null);
 });
 
+for (const [clientRevision, expectedStatus] of [
+  ['2026-10-04T00:00:00Z', 200],
+  ['2026-10-04T00:00:00+00:00', 200],
+  ['2026-10-04T00:00:00.000Z', 400],
+  ['2026-10-03T23:59:59Z', 400],
+] as const) {
+  test(`SDK revision precision: ${clientRevision} returns ${expectedStatus}`, async (ctx) => {
+    const f = await fixture(ctx);
+    await f.storage.saveCipher({ ...f.base, updatedAt: '2026-10-04T00:00:00.789Z' });
+    const newName = await encrypt('Updated title');
+    const response = await f.route(`/api/ciphers/${id}`, 'PUT', {
+      name: newName, lastKnownRevisionDate: clientRevision,
+    });
+    assert.equal(response.status, expectedStatus);
+    assert.equal((await f.storage.getCipherForUser(id, owner))?.name,
+      expectedStatus === 200 ? newName : f.base.name);
+  });
+}
+
 test('stale updates less than a second apart cannot bypass checks with attachment metadata', async (ctx) => {
   const f = await fixture(ctx);
   await f.storage.saveAttachment(f.attachment);

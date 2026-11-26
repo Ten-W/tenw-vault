@@ -164,16 +164,21 @@ function readCipherArchivedAt(source: any, fallback: string | null = null): stri
   return archived.present ? normalizeCipherTimestamp(archived.value) : fallback;
 }
 
-function readCipherRevisionDate(source: any): string | null {
+function readCipherRevisionDate(source: any): unknown {
   const revision = getAliasedProp(source, ['lastKnownRevisionDate', 'LastKnownRevisionDate']);
-  return revision.present ? normalizeCipherTimestamp(revision.value) : null;
+  return revision.present ? revision.value : null;
 }
 
-function isStaleCipherUpdate(existingUpdatedAt: string, clientRevisionDate: string | null): boolean {
-  if (!clientRevisionDate) return false;
+function isStaleCipherUpdate(existingUpdatedAt: string, clientRevisionDate: unknown): boolean {
+  const normalizedRevisionDate = normalizeCipherTimestamp(clientRevisionDate);
+  if (!normalizedRevisionDate) return false;
   const existingTs = Date.parse(existingUpdatedAt);
-  const clientTs = Date.parse(clientRevisionDate);
+  const clientTs = Date.parse(normalizedRevisionDate);
   if (Number.isNaN(existingTs) || Number.isNaN(clientTs)) return false;
+  // The Bitwarden SDK sends whole seconds; explicitly fractional revisions keep their precision.
+  const wholeSeconds = typeof clientRevisionDate === 'string'
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/i.test(clientRevisionDate);
+  if (wholeSeconds) return Math.floor(existingTs / 1000) * 1000 > clientTs;
   return existingTs > clientTs;
 }
 
